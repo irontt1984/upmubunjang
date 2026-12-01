@@ -54,7 +54,7 @@ dialog{border:0;border-radius:14px;padding:0;box-shadow:0 20px 50px rgba(0,0,0,.
   <div class="brand"><div class="logo">업</div><div><h1 id="titleText">교직원 업무분장 조정판</h1><small>드래그 이동 · 직접 편집 · 자동 저장</small></div></div>
   <div class="toolbar">
    <button onclick="undo()">↶ 되돌리기</button><button onclick="redo()">↷ 다시실행</button>
-   <button onclick="exportData()">JSON 저장</button><button onclick="document.getElementById('file').click()">불러오기</button>
+   <button onclick="exportExcel()">엑셀 다운로드</button><button onclick="exportData()">JSON 저장</button><button onclick="document.getElementById('file').click()">불러오기</button>
    <input id="file" type="file" accept=".json" hidden onchange="importData(event)">
    <button onclick="cloneNextYear()">다음 학년도 준비본</button>
    <button onclick="printBoard()">인쇄/PDF (A3 한 장)</button>
@@ -130,7 +130,7 @@ function assignmentHtml(d,a){const ao=originInfo(a.origin);return `<div class="a
  <input title="담당자" value="${esc(a.person)}" placeholder="담당자" onchange="updateAssignment('${a.id}','person',this.value)">
  <input title="담임" value="${esc(a.homeroom)}" placeholder="담임" onchange="updateAssignment('${a.id}','homeroom',this.value)">
  <span><button title="다른 곳으로 이동" onclick="openMove(event,'assignment','${a.id}')">⇢</button><button class="danger" title="삭제" onclick="deleteAssignment(event,'${d.id}','${a.id}')">×</button></span></div>
- <div class="tasks" data-aid="${a.id}" ondragover="allowTasks(event,'${a.id}')" ondrop="dropTask(event,'${a.id}')">${a.duties.map((t,i)=>{const o=a.dutyOrigins[i],oi=originInfo(o);return `<div class="task" style="--tc:${oi.color};--tbg:${tint(oi.color,'14')}" draggable="true" ondragstart="startTask(event,'${a.id}',${i})" ondragend="endDrag(event)"><span>⠿</span><textarea rows="1" oninput="autoSize(this)" onchange="updateTask('${a.id}',${i},this.value)">${esc(t)}</textarea><button onclick="openMove(event,'task','${a.id}',${i})">⇢</button>${o!==d.id?`<span class="origin-tag" style="background:${oi.color}" title="원래 부서: ${esc(oi.name)}">${esc(o===NEW_ID?'신규':oi.name)}</span>`:''}<button onclick="deleteTask(event,'${a.id}',${i})">×</button></div>`}).join('')}</div>
+ <div class="tasks" data-aid="${a.id}" ondragover="allowTasks(event,'${a.id}')" ondrop="dropTask(event,'${a.id}')">${a.duties.map((t,i)=>{const o=a.dutyOrigins[i],oi=originInfo(o);return `<div class="task" style="--tc:${oi.color};--tbg:${tint(oi.color,'14')}" draggable="true" ondragstart="startTask(event,'${a.id}',${i})" ondragend="endDrag(event)"><span>⠿</span><textarea rows="1" oninput="autoSize(this)" onchange="updateTask('${a.id}',${i},this.value)">${esc(t)}</textarea><button title="이 업무 복사(바로 아래에 하나 더)" onclick="copyTask(event,'${a.id}',${i})">⧉</button><button title="다른 곳으로 이동" onclick="openMove(event,'task','${a.id}',${i})">⇢</button>${o!==d.id?`<span class="origin-tag" style="background:${oi.color}" title="원래 부서: ${esc(oi.name)}">${esc(o===NEW_ID?'신규':oi.name)}</span>`:''}<button onclick="deleteTask(event,'${a.id}',${i})">×</button></div>`}).join('')}</div>
  <div class="addrow"><button class="mini" onclick="addTask(event,'${a.id}')">+ 세부 업무</button><button class="mini" onclick="copyAssignment(event,'${d.id}','${a.id}')">복제</button></div></div>`
 }
 function startAssignment(e,id){if(e.target.closest('.task')||['INPUT','TEXTAREA','BUTTON'].includes(e.target.tagName)){e.preventDefault();return}drag={type:'assignment',id};e.currentTarget.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id)}
@@ -141,6 +141,7 @@ function dropDept(e,did){if(!drag||drag.type!=='assignment')return;e.preventDefa
 function allowTasks(e){if(drag?.type==='task'){e.preventDefault();e.stopPropagation();e.currentTarget.classList.add('over')}}
 function dropTask(e,targetAid){if(!drag||drag.type!=='task')return;e.preventDefault();e.stopPropagation();const source=findAssignment(drag.aid).a,target=findAssignment(targetAid).a;const val=source.duties[drag.idx],org=source.dutyOrigins[drag.idx];snap();source.duties.splice(drag.idx,1);source.dutyOrigins.splice(drag.idx,1);target.duties.push(val);target.dutyOrigins.push(org);endDrag();changed()}
 function addTask(e,aid){e.stopPropagation();snap();const a=findAssignment(aid).a;a.duties.push('새 업무');a.dutyOrigins.push(NEW_ID);changed()}
+function copyTask(e,aid,idx){e.stopPropagation();snap();const a=findAssignment(aid).a;a.duties.splice(idx+1,0,a.duties[idx]);a.dutyOrigins.splice(idx+1,0,a.dutyOrigins[idx]);changed()}
 function deleteTask(e,aid,idx){e.stopPropagation();if(!confirm('이 세부 업무를 삭제할까요?'))return;snap();const a=findAssignment(aid).a;a.duties.splice(idx,1);a.dutyOrigins.splice(idx,1);changed()}
 function addAssignment(did){snap();findDept(did).assignments.push({id:uid('a'),role:'새 업무',person:'',homeroom:'',origin:NEW_ID,duties:['새 세부 업무'],dutyOrigins:[NEW_ID]});changed()}
 function copyAssignment(e,did,aid){e.stopPropagation();snap();const a=deep(findAssignment(aid).a);a.id=uid('a');a.role+=' (복제)';findDept(did).assignments.push(a);changed()}
@@ -206,6 +207,70 @@ function buildPrintView(){
 }
 function printBoard(){buildPrintView();window.print()}
 window.addEventListener('beforeprint',buildPrintView);
+// ===== 엑셀(.xlsx) 내보내기: 외부 라이브러리 없이 브라우저에서 직접 생성 =====
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC_T[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function makeZip(files){const enc=new TextEncoder(),parts=[],central=[];let off=0;
+ files.forEach(f=>{const name=enc.encode(f.name),data=enc.encode(f.data),crc=crc32(data);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);
+  parts.push(new Uint8Array(h.buffer),name,data);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,name.length,true);c.setUint32(42,off,true);
+  central.push(new Uint8Array(c.buffer),name);off+=30+name.length+data.length});
+ const csize=central.reduce((n,u)=>n+u.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,csize,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...central,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function xesc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'')}
+function colName(i){let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+function lighten(hex,amt=.82){const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,f=v=>Math.round(v+(255-v)*amt).toString(16).padStart(2,'0');return ('#'+f(r)+f(g)+f(b)).toUpperCase()}
+function makeStyles(){const fills=[],xfs=[],map={};
+ const get=(o={})=>{const fill=o.fill?((fills.indexOf(o.fill)+1||fills.push(o.fill))+1):0;const font=o.white?2:o.bold?1:0;const key=[font,fill,o.wrap?1:0,o.border===false?0:1,o.center?1:0].join('|');if(map[key]==null){map[key]=xfs.length+1;xfs.push({font,fill,wrap:o.wrap,border:o.border!==false,center:o.center})}return map[key]};
+ const xml=()=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="10"/><name val="맑은 고딕"/></font><font><b/><sz val="10"/><name val="맑은 고딕"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="맑은 고딕"/></font></fonts><fills count="${fills.length+2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fills.map(c=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${c.replace('#','')}"/><bgColor indexed="64"/></patternFill></fill>`).join('')}</fills><borders count="2"><border/><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="${xfs.length+1}"><xf/>${xfs.map(x=>`<xf fontId="${x.font}" fillId="${x.fill}" borderId="${x.border?1:0}" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"${x.wrap?' wrapText="1"':''}${x.center?' horizontal="center"':''}/></xf>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+ return {get,xml}}
+// rows: [[{v,s}|string|number,...]], opts: {widths:[], merges:[], freeze:rowCount}
+function sheetXml(rows,opts={}){const body=rows.map((r,ri)=>`<row r="${ri+1}">${r.map((c,ci)=>{if(c==null||c==='')return '';const o=typeof c==='object'?c:{v:c};if(o.v==null||o.v===''){return o.s?`<c r="${colName(ci)}${ri+1}" s="${o.s}"/>`:''}const ref=colName(ci)+(ri+1),s=o.s?` s="${o.s}"`:'';return typeof o.v==='number'?`<c r="${ref}"${s}><v>${o.v}</v></c>`:`<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(o.v)}</t></is></c>`}).join('')}</row>`).join('');
+ const cols=opts.widths?`<cols>${opts.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>`:'';
+ const pane=opts.freeze?`<sheetViews><sheetView workbookViewId="0"><pane ySplit="${opts.freeze}" topLeftCell="A${opts.freeze+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`:'';
+ const merges=opts.merges?.length?`<mergeCells count="${opts.merges.length}">${opts.merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:'';
+ const page=opts.landscape?`<pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="1"/>`:'';
+ return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${opts.landscape?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':''}${pane}${cols}<sheetData>${body}</sheetData>${merges}${page}</worksheet>`}
+function exportExcel(){
+ const st=makeStyles(),H=st.get({bold:true,fill:'#DCE6F7',center:true}),T=st.get({wrap:true}),B=st.get({bold:true}),sheets=[];
+ const depts=state.departments.filter(d=>d.kind!=='parking'||d.assignments.length);
+ // 1) 부서별 작업판 (원래 엑셀과 같은 모양: 부서마다 '업무 구분 | 세부 업무' 두 칸)
+ {const grid=[[],[]],merges=[],widths=[];let col=0;
+  grid[0][0]={v:state.year+' '+state.school+' 교직원 업무분장',s:st.get({bold:true,border:false})};
+  depts.forEach(d=>{const dh=st.get({white:true,fill:d.color.toUpperCase()});
+   grid[1][col]={v:d.name+(d.head?' ('+d.head+')':''),s:dh};grid[1][col+1]={v:'',s:dh};merges.push(`${colName(col)}2:${colName(col+1)}2`);
+   let r=2;d.assignments.forEach(a=>{const ao=originInfo(a.origin),label=[a.role,a.person].filter(Boolean).join(' · ')+(a.homeroom?' ['+a.homeroom+']':'');
+    const rs=st.get({bold:true,wrap:true,fill:lighten(ao.color,.7)});
+    const n=Math.max(1,a.duties.length);
+    a.duties.forEach((t,i)=>{const o=a.dutyOrigins[i],oi=originInfo(o);(grid[r]??=[])[col]={v:i?'':label,s:rs};grid[r][col+1]={v:t+(o!==d.id?` 〔${o===NEW_ID?'신규':oi.name}〕`:''),s:st.get({wrap:true,fill:lighten(oi.color)})};r++});
+    if(!a.duties.length){(grid[r]??=[])[col]={v:label,s:rs};grid[r][col+1]={v:'',s:T};r++}
+    if(n>1)merges.push(`${colName(col)}${r-n+1}:${colName(col)}${r}`)});
+   widths.push(13,40,2);col+=3});
+  for(let i=0;i<grid.length;i++)grid[i]=Array.from({length:col},(_,c)=>grid[i]?.[c]??'');
+  sheets.push({name:'부서별 작업판',xml:sheetXml(grid,{widths,merges,freeze:2,landscape:true})})}
+ // 2) 전체 목록
+ {const rows=[['부서','부장','업무 구분','담당자','담임','세부 업무','원래 부서'].map(v=>({v,s:H}))];
+  depts.forEach(d=>d.assignments.forEach(a=>{(a.duties.length?a.duties:['']).forEach((t,i)=>{const o=a.dutyOrigins[i]??a.origin,oi=originInfo(o),f=st.get({wrap:true,fill:lighten(oi.color)});
+   rows.push([{v:d.name,s:st.get({fill:lighten(d.color,.6),bold:true})},{v:d.head,s:T},{v:a.role,s:T},{v:a.person,s:T},{v:a.homeroom,s:T},{v:t,s:f},{v:o===d.id?'':(o===NEW_ID?'신규 업무':oi.name),s:f}])})}));
+  sheets.push({name:'전체 목록',xml:sheetXml(rows,{widths:[14,9,12,9,10,55,14],freeze:1})})}
+ // 3) 담임·부담임
+ {const rows=[['학년','반','담임','교과','부담임','교과'].map(v=>({v,s:H}))];
+  ['1학년','2학년','3학년','특수'].forEach(g=>state.homerooms.filter(h=>h.grade===g).sort((a,b)=>Number(a.classNo)-Number(b.classNo)).forEach(h=>rows.push([h.grade,isNaN(+h.classNo)?h.classNo:+h.classNo,h.teacher,h.subject,h.coTeacher,h.coSubject].map(v=>({v,s:T})))));
+  sheets.push({name:'담임·부담임',xml:sheetXml(rows,{widths:[9,6,10,10,10,10],freeze:1})})}
+ // 4) 직원별 현황
+ {const rows=[['성명','부서 / 역할','세부업무 수','담임·부담임 / 부서담임'].map(v=>({v,s:H}))];
+  personRows().forEach(p=>rows.push([{v:p.name,s:B},{v:p.depts.map((d,i)=>d+' · '+p.roles[i]).join('\n'),s:T},{v:p.tasks,s:T},{v:[...new Set(p.home)].join(', '),s:T}]));
+  sheets.push({name:'직원별 현황',xml:sheetXml(rows,{widths:[10,34,11,34],freeze:1})})}
+ const files=[
+  {name:'[Content_Types].xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`},
+  {name:'_rels/.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+  {name:'xl/workbook.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xesc(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
+  {name:'xl/_rels/workbook.xml.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
+  ...sheets.map((s,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:s.xml})),
+  {name:'xl/styles.xml',data:st.xml()}];
+ const snapName=(getSnaps().find(x=>x.id===currentSnap)||{}).name;
+ const a=document.createElement('a');a.href=URL.createObjectURL(makeZip(files));a.download=`${state.year} 업무분장${snapName?'_'+snapName:''}_${fmtTime(Date.now()).replace(/[: ]/g,'').replace(/-/g,'')}.xlsx`.replace(/[\\/:*?"<>|]/g,'_');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function exportData(){const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(state.year||'업무분장')+'_조정데이터.json';a.click();URL.revokeObjectURL(a.href)}
 function importData(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const incoming=JSON.parse(r.result);if(!incoming.departments||!incoming.homerooms)throw Error();snap();state=normalize(incoming);changed();alert('자료를 불러왔습니다.')}catch(err){alert('올바른 업무분장 JSON 파일이 아닙니다.')}};r.readAsText(f);e.target.value=''}
 function cloneNextYear(){const y=prompt('준비할 새 학년도를 입력하세요.', String((parseInt(state.year)||2027)+1)+'학년도');if(!y)return;snap();state.year=y;changed();alert('현재 배치를 유지한 새 학년도 준비본입니다. JSON 저장으로 백업해 두세요.')}
